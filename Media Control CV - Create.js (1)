@@ -1,0 +1,447 @@
+/*
+ * Lightning Launcher Revival - Media Player Custom View
+ *
+ * Assign this script to a Custom View item's "Create script" event.
+ * Assign media_player_custom_view_destroy.js to its "Destroy script" event.
+ *
+ * Recommended item size: at least 320dp wide by 260dp high.
+ */
+
+var context = item.getScreen().getContext();
+var media = getMediaControl();
+var density = context.getResources().getDisplayMetrics().density;
+
+function dp(value) {
+    return Math.round(value * density);
+}
+
+function color(value) {
+    return android.graphics.Color.parseColor(value);
+}
+
+function linearParams(width, height, weight) {
+    var params = new android.widget.LinearLayout.LayoutParams(width, height);
+    if (weight != null) {
+        params.weight = weight;
+    }
+    return params;
+}
+
+function roundedBackground(fill, radius) {
+    var drawable = new android.graphics.drawable.GradientDrawable();
+    drawable.setColor(color(fill));
+    drawable.setCornerRadius(dp(radius));
+    return drawable;
+}
+
+function textView(size, textColor) {
+    var view = new android.widget.TextView(context);
+    view.setTextSize(size);
+    view.setTextColor(color(textColor));
+    view.setSingleLine(true);
+    view.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    return view;
+}
+
+function button(label) {
+    var view = new android.widget.TextView(context);
+    view.setText(label);
+    view.setTextSize(20);
+    view.setTextColor(color("#FFFFFFFF"));
+    view.setGravity(android.view.Gravity.CENTER);
+    view.setPadding(dp(8), dp(8), dp(8), dp(8));
+    view.setBackground(roundedBackground("#FF29313B", 12));
+    view.setClickable(true);
+    view.setFocusable(true);
+    return view;
+}
+
+function safeText(value, fallback) {
+    if (value == null || String(value).length === 0) {
+        return fallback;
+    }
+    return String(value);
+}
+
+function formatTime(milliseconds) {
+    if (milliseconds == null || milliseconds < 0) {
+        return "--:--";
+    }
+    var totalSeconds = Math.floor(milliseconds / 1000);
+    var hours = Math.floor(totalSeconds / 3600);
+    var minutes = Math.floor((totalSeconds % 3600) / 60);
+    var seconds = totalSeconds % 60;
+    var secondsText = seconds < 10 ? "0" + seconds : String(seconds);
+    if (hours > 0) {
+        var minutesText = minutes < 10 ? "0" + minutes : String(minutes);
+        return hours + ":" + minutesText + ":" + secondsText;
+    }
+    return minutes + ":" + secondsText;
+}
+
+var root = new android.widget.LinearLayout(context);
+root.setOrientation(android.widget.LinearLayout.VERTICAL);
+root.setPadding(dp(14), dp(14), dp(14), dp(12));
+root.setBackground(roundedBackground("#F211151B", 18));
+
+var header = new android.widget.LinearLayout(context);
+header.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+root.addView(header, linearParams(-1, 0, 1));
+
+var artwork = new android.widget.ImageView(context);
+artwork.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+artwork.setBackground(roundedBackground("#FF252B33", 12));
+var artParams = linearParams(dp(104), dp(104), null);
+artParams.setMargins(0, 0, dp(14), 0);
+header.addView(artwork, artParams);
+
+var information = new android.widget.LinearLayout(context);
+information.setOrientation(android.widget.LinearLayout.VERTICAL);
+information.setGravity(android.view.Gravity.CENTER_VERTICAL);
+header.addView(information, linearParams(0, -1, 1));
+
+var title = textView(20, "#FFFFFFFF");
+title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+information.addView(title, linearParams(-1, -2, null));
+
+var artist = textView(15, "#FFD3D8DF");
+var artistParams = linearParams(-1, -2, null);
+artistParams.topMargin = dp(4);
+information.addView(artist, artistParams);
+
+var album = textView(13, "#FF929BA6");
+var albumParams = linearParams(-1, -2, null);
+albumParams.topMargin = dp(2);
+information.addView(album, albumParams);
+
+var player = textView(12, "#FF6FC3FF");
+var playerParams = linearParams(-1, -2, null);
+playerParams.topMargin = dp(8);
+information.addView(player, playerParams);
+
+var access = new android.widget.TextView(context);
+access.setText("Enable media access");
+access.setTextSize(14);
+access.setTextColor(color("#FFFFFFFF"));
+access.setGravity(android.view.Gravity.CENTER);
+access.setPadding(dp(12), dp(8), dp(12), dp(8));
+access.setBackground(roundedBackground("#FF2768A8", 10));
+access.setClickable(true);
+var accessParams = linearParams(-1, -2, null);
+accessParams.topMargin = dp(8);
+information.addView(access, accessParams);
+
+var progressRow = new android.widget.LinearLayout(context);
+progressRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+progressRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+var progressRowParams = linearParams(-1, -2, null);
+progressRowParams.topMargin = dp(8);
+root.addView(progressRow, progressRowParams);
+
+var elapsed = textView(11, "#FFAEB6C0");
+elapsed.setGravity(android.view.Gravity.CENTER);
+progressRow.addView(elapsed, linearParams(dp(44), -2, null));
+
+var progress = new android.widget.SeekBar(context);
+progressRow.addView(progress, linearParams(0, -2, 1));
+
+var duration = textView(11, "#FFAEB6C0");
+duration.setGravity(android.view.Gravity.CENTER);
+progressRow.addView(duration, linearParams(dp(44), -2, null));
+
+var transport = new android.widget.LinearLayout(context);
+transport.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+transport.setGravity(android.view.Gravity.CENTER);
+var transportParams = linearParams(-1, dp(50), null);
+transportParams.topMargin = dp(4);
+root.addView(transport, transportParams);
+
+var previous = button("\u23EE");
+var playPause = button("\u25B6");
+var next = button("\u23ED");
+var openPlayer = button("\u2197");
+
+var controlParams;
+controlParams = linearParams(0, -1, 1);
+controlParams.setMargins(dp(3), 0, dp(3), 0);
+transport.addView(previous, controlParams);
+controlParams = linearParams(0, -1, 1);
+controlParams.setMargins(dp(3), 0, dp(3), 0);
+transport.addView(playPause, controlParams);
+controlParams = linearParams(0, -1, 1);
+controlParams.setMargins(dp(3), 0, dp(3), 0);
+transport.addView(next, controlParams);
+controlParams = linearParams(0, -1, 1);
+controlParams.setMargins(dp(3), 0, dp(3), 0);
+transport.addView(openPlayer, controlParams);
+
+var volumeRow = new android.widget.LinearLayout(context);
+volumeRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+volumeRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+var volumeRowParams = linearParams(-1, dp(42), null);
+volumeRowParams.topMargin = dp(5);
+root.addView(volumeRow, volumeRowParams);
+
+var volumeDown = button("\u2212");
+var volumeUp = button("+");
+volumeDown.setTextSize(18);
+volumeUp.setTextSize(18);
+volumeRow.addView(volumeDown, linearParams(dp(42), dp(38), null));
+
+var volume = new android.widget.SeekBar(context);
+var volumeParams = linearParams(0, -2, 1);
+volumeParams.setMargins(dp(6), 0, dp(6), 0);
+volumeRow.addView(volume, volumeParams);
+
+var volumeUpParams = linearParams(dp(42), dp(38), null);
+volumeUpParams.setMargins(0, 0, dp(8), 0);
+volumeRow.addView(volumeUp, volumeUpParams);
+
+var volumeValue = textView(11, "#FFAEB6C0");
+volumeValue.setGravity(android.view.Gravity.CENTER);
+volumeRow.addView(volumeValue, linearParams(dp(58), -2, null));
+
+var state = {
+    media: media,
+    root: root,
+    handler: new android.os.Handler(),
+    listenerToken: -1,
+    destroyed: false,
+    seeking: false,
+    changingVolume: false,
+    sessionVolume: false,
+    render: null,
+    ticker: null
+};
+
+function updateProgress(session) {
+    if (session == null) {
+        if (!state.seeking) {
+            progress.setMax(1);
+            progress.setProgress(0);
+        }
+        progress.setEnabled(false);
+        elapsed.setText("--:--");
+        duration.setText("--:--");
+        return;
+    }
+
+    var durationMs = session.getDuration();
+    var positionMs = session.getPosition();
+    elapsed.setText(formatTime(positionMs));
+    duration.setText(durationMs > 0 ? formatTime(durationMs) : "--:--");
+
+    var seekable = durationMs > 0 &&
+            session.isActionSupported(MediaSession.ACTION_SEEK_TO);
+    progress.setEnabled(seekable);
+    if (!state.seeking) {
+        var maxSeconds = Math.max(1, Math.floor(durationMs / 1000));
+        progress.setMax(maxSeconds);
+        progress.setProgress(Math.min(maxSeconds, Math.floor(positionMs / 1000)));
+    }
+}
+
+function updateVolume(session) {
+    var sessionControl = session == null
+            ? MediaSession.VOLUME_CONTROL_FIXED : session.getVolumeControl();
+    var sessionMax = session == null ? 0 : session.getMaxVolume();
+    state.sessionVolume = session != null &&
+            sessionControl === MediaSession.VOLUME_CONTROL_ABSOLUTE &&
+            sessionMax > 0;
+
+    var max = state.sessionVolume ? sessionMax : media.getMusicMaxVolume();
+    var current = state.sessionVolume ? session.getVolume() : media.getMusicVolume();
+    if (!state.changingVolume) {
+        volume.setMax(Math.max(1, max));
+        volume.setProgress(Math.max(0, Math.min(max, current)));
+    }
+    volumeValue.setText((state.sessionVolume ? "Player " : "Device ") + current);
+}
+
+state.render = function(session) {
+    if (state.destroyed) {
+        return;
+    }
+
+    var hasAccess = media.isNotificationAccessEnabled();
+    access.setVisibility(hasAccess ? android.view.View.GONE : android.view.View.VISIBLE);
+
+    if (session == null) {
+        artwork.setImageDrawable(null);
+        title.setText(hasAccess
+                ? (media.isConnected() ? "Nothing is playing" : "Connecting\u2026")
+                : "Media access is off");
+        artist.setText(hasAccess
+                ? "Start playback in a media app" : "Tap Enable media access");
+        album.setText("");
+        player.setText("");
+        previous.setEnabled(false);
+        playPause.setEnabled(false);
+        next.setEnabled(false);
+        openPlayer.setEnabled(false);
+        playPause.setText("\u25B6");
+        updateProgress(null);
+        updateVolume(null);
+        return;
+    }
+
+    var art = session.getArtwork();
+    artwork.setImageBitmap(art == null ? null : art.getBitmap());
+    title.setText(safeText(session.getTitle(), "Unknown track"));
+    artist.setText(safeText(session.getArtist(), safeText(session.getSubtitle(), "")));
+    album.setText(safeText(session.getAlbum(), safeText(session.getDescription(), "")));
+    player.setText(session.getAppLabel());
+
+    var playing = session.getPlaybackState() === MediaSession.STATE_PLAYING ||
+            session.getPlaybackState() === MediaSession.STATE_BUFFERING;
+    playPause.setText(playing ? "\u23F8" : "\u25B6");
+    previous.setEnabled(session.isActionSupported(MediaSession.ACTION_SKIP_TO_PREVIOUS));
+    next.setEnabled(session.isActionSupported(MediaSession.ACTION_SKIP_TO_NEXT));
+    playPause.setEnabled(
+            session.isActionSupported(MediaSession.ACTION_PLAY_PAUSE) ||
+            session.isActionSupported(MediaSession.ACTION_PLAY) ||
+            session.isActionSupported(MediaSession.ACTION_PAUSE));
+    openPlayer.setEnabled(true);
+
+    updateProgress(session);
+    updateVolume(session);
+};
+
+access.setOnClickListener({
+    onClick: function(view) {
+        media.requestNotificationAccess();
+    }
+});
+
+previous.setOnClickListener({
+    onClick: function(view) {
+        var session = media.getActiveSession();
+        if (session != null) {
+            session.previous();
+        }
+    }
+});
+
+playPause.setOnClickListener({
+    onClick: function(view) {
+        var session = media.getActiveSession();
+        if (session != null) {
+            session.playPause();
+        } else if (!media.isNotificationAccessEnabled()) {
+            media.requestNotificationAccess();
+        } else {
+            media.refresh();
+        }
+    }
+});
+
+next.setOnClickListener({
+    onClick: function(view) {
+        var session = media.getActiveSession();
+        if (session != null) {
+            session.next();
+        }
+    }
+});
+
+openPlayer.setOnClickListener({
+    onClick: function(view) {
+        var session = media.getActiveSession();
+        if (session != null) {
+            session.openPlayer();
+        }
+    }
+});
+
+progress.setOnSeekBarChangeListener({
+    onStartTrackingTouch: function(seekBar) {
+        state.seeking = true;
+    },
+    onProgressChanged: function(seekBar, value, fromUser) {
+        if (fromUser) {
+            elapsed.setText(formatTime(value * 1000));
+        }
+    },
+    onStopTrackingTouch: function(seekBar) {
+        var session = media.getActiveSession();
+        if (session != null) {
+            session.seekTo(seekBar.getProgress() * 1000);
+        }
+        state.seeking = false;
+    }
+});
+
+volume.setOnSeekBarChangeListener({
+    onStartTrackingTouch: function(seekBar) {
+        state.changingVolume = true;
+    },
+    onProgressChanged: function(seekBar, value, fromUser) {
+        if (fromUser) {
+            volumeValue.setText((state.sessionVolume ? "Player " : "Device ") + value);
+        }
+    },
+    onStopTrackingTouch: function(seekBar) {
+        var value = seekBar.getProgress();
+        var session = media.getActiveSession();
+        if (state.sessionVolume && session != null) {
+            session.setVolume(value);
+        } else {
+            media.setMusicVolume(value);
+        }
+        state.changingVolume = false;
+        updateVolume(media.getActiveSession());
+    }
+});
+
+volumeDown.setOnClickListener({
+    onClick: function(view) {
+        var session = media.getActiveSession();
+        if (session == null ||
+                !session.adjustVolume(MediaControl.ADJUST_LOWER)) {
+            media.adjustMusicVolume(MediaControl.ADJUST_LOWER);
+        }
+        updateVolume(media.getActiveSession());
+    }
+});
+
+volumeUp.setOnClickListener({
+    onClick: function(view) {
+        var session = media.getActiveSession();
+        if (session == null ||
+                !session.adjustVolume(MediaControl.ADJUST_RAISE)) {
+            media.adjustMusicVolume(MediaControl.ADJUST_RAISE);
+        }
+        updateVolume(media.getActiveSession());
+    }
+});
+
+var listener = {
+    onMediaChanged: function(session) {
+        state.render(session);
+    }
+};
+state.listenerToken = media.addListener(listener);
+
+state.ticker = new java.lang.Runnable({
+    run: function() {
+        if (state.destroyed) {
+            return;
+        }
+        var session = media.getActiveSession();
+        updateProgress(session);
+        if (!state.changingVolume) {
+            updateVolume(session);
+        }
+        state.handler.postDelayed(state.ticker, 1000);
+    }
+});
+
+// The Destroy script retrieves this object through item.getView().getTag().
+root.setTag(state);
+item.setHorizontalGrab(true);
+
+state.render(media.getActiveSession());
+state.handler.postDelayed(state.ticker, 1000);
+
+return root;

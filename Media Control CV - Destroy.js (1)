@@ -1,0 +1,21 @@
+var root = item.getView();
+
+if (root != null) {
+    var state = root.getTag();
+
+    if (state != null) {
+        state.destroyed = true;
+
+        if (state.handler != null && state.ticker != null) {
+            state.handler.removeCallbacks(state.ticker);
+        }
+
+        if (state.media != null && state.listenerToken >= 0) {
+            state.media.removeListener(state.listenerToken);
+        }
+
+        root.setTag(null);
+    }
+}
+
+item.setHorizontalGrab(false);
